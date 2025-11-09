@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 마음상담 챗봇</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+        }
+        /* 스크롤바 스타일 */
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 10px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+
+    <div id="app-container" class="w-full h-screen flex flex-col md:flex-row p-4 gap-4 max-w-7xl mx-auto">
+
+        <!-- 왼쪽: 챗봇 영역 -->
+        <div class="flex flex-col w-full md:w-2/3 h-full bg-white rounded-2xl shadow-lg border border-gray-200">
+            <header class="p-4 border-b bg-blue-500 text-white rounded-t-2xl">
+                <h1 class="text-xl font-bold text-center">AI 마음상담 챗봇 🤖</h1>
+            </header>
+            
+            <div id="chat-messages" class="flex-1 p-6 overflow-y-auto custom-scrollbar">
+                <!-- 메시지들이 여기에 표시됩니다 -->
+            </div>
+
+            <div id="chat-input-area" class="p-4 border-t">
+                 <div id="loading-indicator" class="hidden text-center text-gray-500 mb-2">
+                    <div class="flex justify-center items-center gap-2">
+                        <svg class="animate-spin h-5 w-5 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <span>답변을 생각하고 있어요...</span>
+                    </div>
+                </div>
+                <form id="chat-form" class="flex items-center gap-3">
+                    <input type="text" id="message-input" class="flex-1 p-3 border rounded-full focus:ring-2 focus:ring-blue-400 focus:outline-none transition" placeholder="마음을 터놓고 이야기해 보세요..." autocomplete="off">
+                    <button type="submit" class="bg-blue-500 text-white p-3 rounded-full hover:bg-blue-600 transition-transform transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-send"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 오른쪽: 상담 현황판 -->
+        <div class="w-full md:w-1/3 h-full bg-white rounded-2xl shadow-lg border border-gray-200 flex flex-col">
+            <header class="p-4 border-b bg-green-500 text-white rounded-t-2xl">
+                <h2 class="text-xl font-bold text-center">우리반 상담 현황 💖</h2>
+            </header>
+            <div id="dashboard" class="flex-1 p-6 overflow-y-auto custom-scrollbar">
+                <div id="dashboard-content" class="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-2 gap-4">
+                    <!-- 학생들의 감정 상태 카드가 여기에 표시됩니다 -->
+                </div>
+                 <p id="no-students-msg" class="text-center text-gray-500 mt-8 hidden">아직 상담을 시작한 학생이 없어요.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 이름 입력 모달 -->
+    <div id="name-modal" class="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 transition-opacity">
+        <div class="bg-white p-8 rounded-2xl shadow-2xl w-11/12 max-w-md text-center transform scale-100 transition-transform">
+            <h2 class="text-2xl font-bold mb-2 text-gray-800">반가워요!</h2>
+            <p class="text-gray-600 mb-6">상담을 시작하기 전에 이름을 알려주세요.</p>
+            <form id="name-form">
+                <input type="text" id="name-input" class="w-full p-3 border rounded-lg text-center text-lg focus:ring-2 focus:ring-blue-400 focus:outline-none" placeholder="이름을 입력하세요" required>
+                <button type="submit" class="w-full mt-6 bg-blue-500 text-white font-bold py-3 px-4 rounded-lg hover:bg-blue-600 transition-all duration-300 shadow-md hover:shadow-lg">
+                    상담 시작하기
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase SDK import
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, serverTimestamp, updateDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // DOM 요소 가져오기
+        const chatMessages = document.getElementById('chat-messages');
+        const chatForm = document.getElementById('chat-form');
+        const messageInput = document.getElementById('message-input');
+        const dashboardContent = document.getElementById('dashboard-content');
+        const noStudentsMsg = document.getElementById('no-students-msg');
+        const nameModal = document.getElementById('name-modal');
+        const nameForm = document.getElementById('name-form');
+        const nameInput = document.getElementById('name-input');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        
+        // Firebase 및 앱 상태 변수
+        let db, auth, userId, userName;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-counseling-app';
+        const chatHistory = [];
+
+        // 감정 이모지 및 색상 매핑
+        const emotionMap = {
+            '기쁨': { emoji: '😄', color: 'bg-yellow-300', text: 'text-yellow-800' },
+            '슬픔': { emoji: '😢', color: 'bg-blue-300', text: 'text-blue-800' },
+            '분노': { emoji: '😡', color: 'bg-red-400', text: 'text-red-800' },
+            '불안': { emoji: '😟', color: 'bg-purple-300', text: 'text-purple-800' },
+            '평온': { emoji: '😌', color: 'bg-green-300', text: 'text-green-800' },
+            '놀람': { emoji: '😮', color: 'bg-orange-300', text: 'text-orange-800' },
+            '중립': { emoji: '😐', color: 'bg-gray-300', text: 'text-gray-800' },
+            '상담중': { emoji: '💬', color: 'bg-gray-300', text: 'text-gray-800' },
+        };
+
+        // Firebase 초기화 및 인증
+        async function initializeFirebase() {
+            try {
+                const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("Authenticated User ID:", userId);
+                        // 이름이 설정되면 대시보드 리스너 시작
+                        if (userName) {
+                            listenToDashboard();
+                        }
+                    } else {
+                        console.log("User not authenticated.");
+                    }
+                });
+
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Firebase 초기화 오류:", error);
+                addMessage('system', '연결에 문제가 발생했습니다. 페이지를 새로고침 해주세요.');
+            }
+        }
+
+        // 이름 설정 및 상담 시작
+        nameForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = nameInput.value.trim();
+            if (name && userId) {
+                userName = name;
+                nameModal.style.opacity = '0';
+                setTimeout(() => nameModal.style.display = 'none', 300);
+
+                // Firestore에 사용자 정보 저장
+                const userDocRef = doc(db, `artifacts/${appId}/public/data/counseling_status`, userId);
+                await setDoc(userDocRef, {
+                    name: userName,
+                    emotion: '상담중',
+                    lastUpdate: serverTimestamp()
+                }, { merge: true });
+
+                addMessage('system', `${userName}님, 안녕하세요! 어떤 이야기든 편하게 들려주세요.`);
+                listenToDashboard(); // 대시보드 리스닝 시작
+            }
+        });
+
+        // Gemini API 호출 (지수 백오프 포함)
+        async function fetchWithExponentialBackoff(url, options, maxRetries = 5, initialDelay = 1000) {
+            let delay = initialDelay;
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (response.status === 429 || response.status >= 500) {
+                        throw new Error(`Server error: ${response.status}`);
+                    }
+                    return response;
+                } catch (error) {
+                    if (i === maxRetries - 1) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+        
+        // Gemini를 통한 감정 분석 및 답변 생성
+        async function getGeminiResponse(prompt) {
+            loadingIndicator.classList.remove('hidden');
+            
+            const systemPrompt = `너는 학생들의 마음을 이해하고 공감해주는 따뜻한 상담 챗봇이야. 학생의 메시지를 분석해서 다음 JSON 형식으로만 응답해야 해.
+            1. 먼저, 메시지에 욕설, 비속어, 부적절한 표현이 있는지 확인해. 있으면 isProfane을 true로 설정하고, 다른 필드는 빈 문자열로 남겨둬.
+            2. 욕설이 없다면, isProfane을 false로 설정해.
+            3. 학생의 메시지에서 느껴지는 핵심 감정을 다음 중 하나로 분류해: '기쁨', '슬픔', '분노', '불안', '평온', '놀람', '중립'. 이 감정을 emotion 필드에 넣어줘.
+            4. 분석한 감정에 공감해주고, 긍정적인 방향으로 나아갈 수 있도록 따뜻한 조언을 담은 답변을 생성해서 response 필드에 넣어줘. 학생의 말을 단순히 따라하지 말고, 간결하고 진심이 담긴 메시지를 보내줘.
+            
+            사용자 메시지: "${prompt}"`;
+
+            chatHistory.push({ role: "user", parts: [{ text: systemPrompt }] });
+
+            const payload = {
+                contents: chatHistory,
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            "isProfane": { "type": "BOOLEAN" },
+                            "emotion": { "type": "STRING" },
+                            "response": { "type": "STRING" }
+                        },
+                        required: ["isProfane", "emotion", "response"]
+                    }
+                }
+            };
+            
+            const apiKey = ""; // API 키는 환경에 따라 자동 제공됩니다.
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetchWithExponentialBackoff(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    throw new Error(`API 요청 실패: ${response.statusText}`);
+                }
+
+                const result = await response.json();
+                
+                const candidate = result.candidates?.[0];
+                if (!candidate || !candidate.content || !candidate.content.parts || candidate.content.parts.length === 0) {
+                    throw new Error("API 응답 형식이 올바르지 않습니다.");
+                }
+                
+                const text = candidate.content.parts[0].text;
+                chatHistory.push({ role: "model", parts: [{ text }] });
+                return JSON.parse(text);
+
+            } catch (error) {
+                console.error("Gemini API 오류:", error);
+                return { isProfane: false, emotion: '중립', response: '미안해요, 지금은 답변하기 조금 어려워요. 잠시 후 다시 시도해 주세요.' };
+            } finally {
+                loadingIndicator.classList.add('hidden');
+            }
+        }
+
+        // 메시지 전송 처리
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const messageText = messageInput.value.trim();
+            if (!messageText || !userName) return;
+
+            addMessage('user', messageText);
+            messageInput.value = '';
+
+            const geminiResult = await getGeminiResponse(messageText);
+
+            if (geminiResult.isProfane) {
+                addMessage('bot', '선생님이 모니터링 중입니다.');
+            } else {
+                addMessage('bot', geminiResult.response);
+                // Firestore에 감정 상태 업데이트
+                const userDocRef = doc(db, `artifacts/${appId}/public/data/counseling_status`, userId);
+                await updateDoc(userDocRef, {
+                    emotion: geminiResult.emotion || '중립',
+                    lastUpdate: serverTimestamp()
+                });
+            }
+        });
+
+        // 채팅창에 메시지 추가
+        function addMessage(sender, text) {
+            const messageElement = document.createElement('div');
+            messageElement.classList.add('mb-4', 'fade-in', 'max-w-xl');
+            
+            let content;
+            if (sender === 'user') {
+                messageElement.classList.add('ml-auto');
+                content = `<div class="bg-blue-500 text-white p-3 rounded-l-lg rounded-br-lg break-words">${text}</div>`;
+            } else if (sender === 'bot') {
+                messageElement.classList.add('mr-auto');
+                content = `<div class="bg-gray-200 text-gray-800 p-3 rounded-r-lg rounded-bl-lg break-words">${text}</div>`;
+            } else { // system
+                content = `<div class="text-center text-sm text-gray-500 my-2 italic">${text}</div>`;
+            }
+            
+            messageElement.innerHTML = content;
+            chatMessages.appendChild(messageElement);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        // 대시보드 업데이트 리스너
+        function listenToDashboard() {
+            const statusCollectionRef = collection(db, `artifacts/${appId}/public/data/counseling_status`);
+            onSnapshot(statusCollectionRef, (snapshot) => {
+                const students = [];
+                snapshot.forEach((doc) => {
+                    students.push({ id: doc.id, ...doc.data() });
+                });
+                renderDashboard(students);
+            });
+        }
+
+        // 대시보드 렌더링
+        function renderDashboard(students) {
+            dashboardContent.innerHTML = '';
+            if (students.length === 0) {
+                noStudentsMsg.classList.remove('hidden');
+                return;
+            }
+            noStudentsMsg.classList.add('hidden');
+
+            students.sort((a, b) => (a.name > b.name) ? 1 : -1);
+
+            students.forEach(student => {
+                const emotion = emotionMap[student.emotion] || emotionMap['중립'];
+                const card = document.createElement('div');
+                card.className = `p-4 rounded-xl shadow-md flex flex-col items-center justify-center text-center transition-all duration-300 ${emotion.color} ${emotion.text}`;
+                card.innerHTML = `
+                    <div class="text-5xl mb-2">${emotion.emoji}</div>
+                    <div class="font-bold text-lg">${student.name}</div>
+                    <div class="text-sm">${student.emotion}</div>
+                `;
+                dashboardContent.appendChild(card);
+            });
+        }
+        
+        // 앱 시작
+        initializeFirebase();
+    </script>
+</body>
+</html>
